@@ -1,0 +1,45 @@
+[0.756s] Invoking command in '/home/ubuntu/133finalproject/build/133finalproject': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ubuntu/133finalproject/build/133finalproject/prefix_override:/home/ubuntu/133finalproject/install/133finalproject/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 setup.py develop --editable --build-directory /home/ubuntu/133finalproject/build/133finalproject/build --no-deps install_data
+[0.983s] running develop
+[0.983s] /usr/lib/python3/dist-packages/setuptools/command/develop.py:40: EasyInstallDeprecationWarning: easy_install command is deprecated.
+[0.983s] !!
+[0.983s] 
+[0.983s]         ********************************************************************************
+[0.983s]         Please avoid running ``setup.py`` and ``easy_install``.
+[0.983s]         Instead, use pypa/build, pypa/installer or other
+[0.983s]         standards-based tools.
+[0.983s] 
+[0.983s]         See https://github.com/pypa/setuptools/issues/917 for details.
+[0.983s]         ********************************************************************************
+[0.983s] 
+[0.983s] !!
+[0.983s]   easy_install.initialize_options(self)
+[1.010s] /usr/lib/python3/dist-packages/setuptools/_distutils/cmd.py:66: SetuptoolsDeprecationWarning: setup.py install is deprecated.
+[1.011s] !!
+[1.011s] 
+[1.011s]         ********************************************************************************
+[1.011s]         Please avoid running ``setup.py`` directly.
+[1.011s]         Instead, use pypa/build, pypa/installer or other
+[1.011s]         standards-based tools.
+[1.011s] 
+[1.012s]         See https://blog.ganssle.io/articles/2021/10/setup-py-deprecated.html for details.
+[1.012s]         ********************************************************************************
+[1.012s] 
+[1.012s] !!
+[1.012s]   self.initialize_options()
+[1.095s] /usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)
+[1.095s]   self.local_index = Environment(self.shadow_path + sys.path)
+[1.123s] running egg_info
+[1.137s] writing 133finalproject.egg-info/PKG-INFO
+[1.137s] writing dependency_links to 133finalproject.egg-info/dependency_links.txt
+[1.138s] writing entry points to 133finalproject.egg-info/entry_points.txt
+[1.138s] writing requirements to 133finalproject.egg-info/requires.txt
+[1.138s] writing top-level names to 133finalproject.egg-info/top_level.txt
+[1.166s] reading manifest file '133finalproject.egg-info/SOURCES.txt'
+[1.167s] writing manifest file '133finalproject.egg-info/SOURCES.txt'
+[1.181s] running build_ext
+[1.182s] Creating /home/ubuntu/133finalproject/install/133finalproject/lib/python3.12/site-packages/133finalproject.egg-link (link to .)
+[1.182s] Installing squat script to /home/ubuntu/133finalproject/install/133finalproject/lib/133finalproject
+[1.182s] 
+[1.182s] Installed /home/ubuntu/133finalproject/build/133finalproject
+[1.182s] running install_data
+[1.205s] Invoked command in '/home/ubuntu/133finalproject/build/133finalproject' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/ubuntu/133finalproject/build/133finalproject/prefix_override:/home/ubuntu/133finalproject/install/133finalproject/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 setup.py develop --editable --build-directory /home/ubuntu/133finalproject/build/133finalproject/build --no-deps install_data

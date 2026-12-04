@@ -5,7 +5,7 @@
 
    Node:        /squat
    Publish:     /joint_states           sensor_msgs/JointState
-   Broadcast:   world -> pelvis         TF
+   Broadcast:   world -> pelvis TF (computed from the fixed left foot)
 '''
 
 import rclpy
@@ -44,9 +44,9 @@ class SquatNode(Node):
         self.future = future
 
         # Squat parameters.
-        self.depth  = 0.25      
+        self.depth  = 0.3
         self.period = 4.0       
-        self.reps   = 3         
+        self.reps   = 15         
         self.lam    = 20.0      
 
         # Kinematic chains for both legs.
@@ -62,8 +62,12 @@ class SquatNode(Node):
                                    q=q0.copy(), qdot=np.zeros(6),
                                    p0=p0, R0=R0, pdlast=p0.copy())
 
-        # Pelvis height in the world so the feet sit at z = 0.
-        self.h0 = -self.legs['l']['p0'][2]
+        # Anchor: the left foot is FIXED in the world (on the ground,
+        # z = 0, under the starting pelvis).  The pelvis pose is then
+        # derived from this foot through the leg kinematics.
+        pl0 = self.legs['l']['p0']
+        self.T_world_foot = T_from_Rp(self.legs['l']['R0'],
+                                      np.array([pl0[0], pl0[1], 0.0]))
 
         # Publishers.
         self.pubjoint = self.create_publisher(JointState, '/joint_states', 10)
@@ -124,11 +128,14 @@ class SquatNode(Node):
             position=[pos[n] for n in ALLJOINTS],
             velocity=[vel[n] for n in ALLJOINTS]))
 
-        # Move the pelvis down in the world.
-        ppelvis = np.array([0.0, 0.0, self.h0 - d])
+        # Place the pelvis FROM THE FIXED FOOT:
+        #   T_world_pelvis = T_world_foot * inv(T_pelvis_foot(q))
+        left = self.legs['l']
+        (p, R, _, _) = left['chain'].fkin(left['q'])
+        T_world_pelvis = self.T_world_foot @ np.linalg.inv(T_from_Rp(R, p))
         self.tfbroad.sendTransform(TransformStamped(
             header=header, child_frame_id='pelvis',
-            transform=Transform_from_Rp(Reye(), ppelvis)))
+            transform=Transform_from_T(T_world_pelvis)))
 
 
 def main(args=None):

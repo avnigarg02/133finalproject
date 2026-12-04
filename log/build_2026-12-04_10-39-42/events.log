@@ -1,0 +1,65 @@
+[0.000000] (-) TimerEvent: {}
+[0.000338] (133finalproject) JobQueued: {'identifier': '133finalproject', 'dependencies': OrderedDict()}
+[0.000465] (133finalproject) JobStarted: {'identifier': '133finalproject'}
+[0.100128] (-) TimerEvent: {}
+[0.200770] (-) TimerEvent: {}
+[0.300901] (-) TimerEvent: {}
+[0.448362] (-) TimerEvent: {}
+[0.548526] (-) TimerEvent: {}
+[0.648843] (-) TimerEvent: {}
+[0.756638] (-) TimerEvent: {}
+[0.856840] (-) TimerEvent: {}
+[0.859700] (133finalproject) Command: {'cmd': ['/usr/bin/python3', 'setup.py', 'develop', '--editable', '--build-directory', '/home/ubuntu/133finalproject/build/133finalproject/build', '--no-deps', 'install_data'], 'cwd': '/home/ubuntu/133finalproject/build/133finalproject', 'env': {'LESSOPEN': '| /usr/bin/lesspipe %s', 'VSCODE_CWD': '/home/ubuntu', 'VSCODE_ESM_ENTRYPOINT': 'vs/workbench/api/node/extensionHostProcess', 'GZ_SIM_RESOURCE_PATH': '/opt/ros/jazzy/share', 'AI_AGENT': 'claude-code_2-1-330_agent', 'USER': 'ubuntu', 'SSH_CLIENT': '192.168.252.1 49345 22', 'CLAUDE_CODE_ENTRYPOINT': 'claude-vscode', 'VSCODE_NLS_CONFIG': '{"userLocale":"en","osLocale":"en","resolvedLanguage":"en","defaultMessagesFile":"/home/ubuntu/.vscode-server/cli/servers/Stable-385651c938df8a906869babee516bffd0ddb9829/server/out/nls.messages.json","locale":"en","availableLanguages":{}}', 'GZ_CONFIG_PATH': '/opt/ros/jazzy/opt/gz_sim_vendor/share/gz:/opt/ros/jazzy/opt/sdformat_vendor/share/gz:/opt/ros/jazzy/opt/gz_gui_vendor/share/gz:/opt/ros/jazzy/opt/gz_transport_vendor/share/gz:/opt/ros/jazzy/opt/gz_rendering_vendor/share/gz:/opt/ros/jazzy/opt/gz_plugin_vendor/share/gz:/opt/ros/jazzy/opt/gz_fuel_tools_vendor/share/gz:/opt/ros/jazzy/opt/gz_msgs_vendor/share/gz:/opt/ros/jazzy/opt/gz_common_vendor/share/gz', 'GIT_EDITOR': 'true', 'VSCODE_HANDLES_UNCAUGHT_ERRORS': 'true', 'XDG_SESSION_TYPE': 'tty', 'CLAUDE_AGENT_SDK_VERSION': '0.3.330', 'CLAUDE_CODE_SESSION_ATTENDED': '1', 'SHLVL': '2', 'LD_LIBRARY_PATH': '/opt/ros/jazzy/opt/gz_sim_vendor/lib:/opt/ros/jazzy/opt/gz_sensors_vendor/lib:/opt/ros/jazzy/opt/gz_physics_vendor/lib:/opt/ros/jazzy/opt/sdformat_vendor/lib:/opt/ros/jazzy/opt/rviz_ogre_vendor/lib:/opt/ros/jazzy/lib/aarch64-linux-gnu:/opt/ros/jazzy/opt/gz_gui_vendor/lib:/opt/ros/jazzy/opt/gz_transport_vendor/lib:/opt/ros/jazzy/opt/gz_rendering_vendor/lib:/opt/ros/jazzy/opt/gz_plugin_vendor/lib:/opt/ros/jazzy/opt/gz_fuel_tools_vendor/lib:/opt/ros/jazzy/opt/gz_msgs_vendor/lib:/opt/ros/jazzy/opt/gz_common_vendor/lib:/opt/ros/jazzy/opt/gz_math_vendor/lib:/opt/ros/jazzy/opt/gz_utils_vendor/lib:/opt/ros/jazzy/opt/gz_tools_vendor/lib:/opt/ros/jazzy/opt/gz_ogre_next_vendor/lib:/opt/ros/jazzy/opt/gz_dartsim_vendor/lib:/opt/ros/jazzy/opt/gz_cmake_vendor/lib:/opt/ros/jazzy/lib', 'BROWSER': '/home/ubuntu/.vscode-server/cli/servers/Stable-385651c938df8a906869babee516bffd0ddb9829/server/bin/helpers/browser.sh', 'CLAUDE_CODE_MESSAGING_TOKEN': '4e8746b52f66fc57d3eecec19149e07a', 'HOME': '/home/ubuntu', 'VSCODE_IPC_HOOK_CLI': '/run/user/1000/vscode-ipc-bcbee4d4-fe1e-4d76-8ffd-6e8d0b953a98.sock', 'ROS_PYTHON_VERSION': '3', 'CLAUDE_CODE_CHILD_SESSION': '1', 'SSL_CERT_FILE': '/usr/lib/ssl/cert.pem', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/run/user/1000/bus', '_colcon_cd_root': '/opt/ros/jazzy/', 'DEBUGINFOD_URLS': 'https://debuginfod.ubuntu.com', 'COLCON_PREFIX_PATH': '/home/ubuntu/robotws/install', 'APPLICATION_INSIGHTS_NO_STATSBEAT': 'true', 'ROS_DISTRO': 'jazzy', 'LOGNAME': 'ubuntu', 'VSCODE_HANDLES_SIGPIPE': 'true', 'CLAUDE_CODE_EMIT_STARTUP_TIMING': '1', '_': '/usr/bin/colcon', 'ROS_VERSION': '2', 'CLAUDE_CODE_QUESTION_PREVIEW_FORMAT': 'markdown', 'CLAUDE_CODE_CHILD_NOTES_DIR': '/tmp/claude-1000/-home-ubuntu-133finalproject/5c60d4e9-6a24-4fe6-a83a-c290fee89c6b/started', 'XDG_SESSION_CLASS': 'user', 'XDG_SESSION_ID': '7', 'VSCODE_CLI_REQUIRE_TOKEN': 'ec573c9f-b787-4bce-bfa4-26accebf37e3', 'MCP_CONNECTION_NONBLOCKING': 'true', 'PATH': '/home/ubuntu/bin:~/bin:/home/ubuntu/.vscode-server/cli/servers/Stable-385651c938df8a906869babee516bffd0ddb9829/server/bin/remote-cli:/home/ubuntu/bin:/opt/ros/jazzy/opt/gz_msgs_vendor/bin:/opt/ros/jazzy/opt/gz_tools_vendor/bin:/opt/ros/jazzy/opt/gz_ogre_next_vendor/bin:/opt/ros/jazzy/bin:~/bin:/home/ubuntu/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin', 'VSCODE_AGENT_FOLDER': '/home/ubuntu/.vscode-server', 'COREPACK_ENABLE_AUTO_PIN': '0', 'XDG_RUNTIME_DIR': '/run/user/1000', 'CLAUDE_EFFORT': 'medium', 'SSL_CERT_DIR': '/usr/lib/ssl/certs', 'CLAUDE_PID': '4718', 'NoDefaultCurrentDirectoryInExePath': '1', 'LANG': 'C.UTF-8', 'LS_COLORS': '', 'ROS_DOMAIN_ID': '1', 'AMENT_PREFIX_PATH': '/home/ubuntu/robotws/install/utils:/home/ubuntu/robotws/install/hw7code:/home/ubuntu/robotws/install/hw6code:/home/ubuntu/robotws/install/hw5code:/home/ubuntu/robotws/install/hw4code:/home/ubuntu/robotws/install/hw3code:/home/ubuntu/robotws/install/atlas_description:/opt/ros/jazzy', 'SHELL': '/bin/bash', 'CLAUDE_CODE_STARTUP_FAILURE_RESULTS': '1', 'ELECTRON_RUN_AS_NODE': '1', 'CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING': 'true', 'CLAUDE_CODE_SESSION_ID': '5c60d4e9-6a24-4fe6-a83a-c290fee89c6b', 'LESSCLOSE': '/usr/bin/lesspipe %s %s', 'CLAUDECODE': '1', 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', 'PWD': '/home/ubuntu/133finalproject/build/133finalproject', 'SSH_CONNECTION': '192.168.252.1 49345 192.168.252.2 22', 'XDG_DATA_DIRS': '/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop', 'CLAUDE_CODE_EXECPATH': '/home/ubuntu/.vscode-server/extensions/anthropic.claude-code-2.1.330-linux-arm64/resources/native-binary/claude', 'PYTHONPATH': '/home/ubuntu/133finalproject/build/133finalproject/prefix_override:/home/ubuntu/133finalproject/install/133finalproject/lib/python3.12/site-packages:/home/ubuntu/robotws/build/utils:/home/ubuntu/robotws/install/utils/lib/python3.12/site-packages:/home/ubuntu/robotws/build/hw7code:/home/ubuntu/robotws/install/hw7code/lib/python3.12/site-packages:/home/ubuntu/robotws/build/hw6code:/home/ubuntu/robotws/install/hw6code/lib/python3.12/site-packages:/home/ubuntu/robotws/build/hw5code:/home/ubuntu/robotws/install/hw5code/lib/python3.12/site-packages:/home/ubuntu/robotws/build/hw4code:/home/ubuntu/robotws/install/hw4code/lib/python3.12/site-packages:/home/ubuntu/robotws/build/hw3code:/home/ubuntu/robotws/install/hw3code/lib/python3.12/site-packages:/opt/ros/jazzy/opt/gz_sim_vendor/lib/python:/opt/ros/jazzy/opt/sdformat_vendor/lib/python:/opt/ros/jazzy/opt/gz_transport_vendor/lib/python:/opt/ros/jazzy/opt/gz_msgs_vendor/lib/python:/opt/ros/jazzy/opt/gz_math_vendor/lib/python:/opt/ros/jazzy/lib/python3.12/site-packages', 'CLAUDE_CODE_ENABLE_TASKS': '0', 'COLCON': '1', 'CLAUDE_CODE_MESSAGING_SOCKET': '/run/user/1000/cc-socks/4718.sock', 'CMAKE_PREFIX_PATH': '/home/ubuntu/robotws/install/atlas_description:/opt/ros/jazzy/opt/gz_sim_vendor:/opt/ros/jazzy/opt/gz_sensors_vendor:/opt/ros/jazzy/opt/gz_physics_vendor:/opt/ros/jazzy/opt/sdformat_vendor:/opt/ros/jazzy/opt/gz_gui_vendor:/opt/ros/jazzy/opt/gz_transport_vendor:/opt/ros/jazzy/opt/gz_rendering_vendor:/opt/ros/jazzy/opt/gz_plugin_vendor:/opt/ros/jazzy/opt/gz_fuel_tools_vendor:/opt/ros/jazzy/opt/gz_msgs_vendor:/opt/ros/jazzy/opt/gz_common_vendor:/opt/ros/jazzy/opt/gz_math_vendor:/opt/ros/jazzy/opt/gz_utils_vendor:/opt/ros/jazzy/opt/gz_tools_vendor:/opt/ros/jazzy/opt/gz_ogre_next_vendor:/opt/ros/jazzy/opt/gz_dartsim_vendor:/opt/ros/jazzy/opt/gz_cmake_vendor'}, 'shell': False}
+[0.956949] (-) TimerEvent: {}
+[1.067270] (-) TimerEvent: {}
+[1.113371] (133finalproject) StdoutLine: {'line': b'running develop\n'}
+[1.114079] (133finalproject) StderrLine: {'line': b'/usr/lib/python3/dist-packages/setuptools/command/develop.py:40: EasyInstallDeprecationWarning: easy_install command is deprecated.\n'}
+[1.114217] (133finalproject) StderrLine: {'line': b'!!\n'}
+[1.114258] (133finalproject) StderrLine: {'line': b'\n'}
+[1.114292] (133finalproject) StderrLine: {'line': b'        ********************************************************************************\n'}
+[1.114324] (133finalproject) StderrLine: {'line': b'        Please avoid running ``setup.py`` and ``easy_install``.\n'}
+[1.114355] (133finalproject) StderrLine: {'line': b'        Instead, use pypa/build, pypa/installer or other\n'}
+[1.114389] (133finalproject) StderrLine: {'line': b'        standards-based tools.\n'}
+[1.114419] (133finalproject) StderrLine: {'line': b'\n'}
+[1.114449] (133finalproject) StderrLine: {'line': b'        See https://github.com/pypa/setuptools/issues/917 for details.\n'}
+[1.114478] (133finalproject) StderrLine: {'line': b'        ********************************************************************************\n'}
+[1.114508] (133finalproject) StderrLine: {'line': b'\n'}
+[1.114537] (133finalproject) StderrLine: {'line': b'!!\n'}
+[1.114567] (133finalproject) StderrLine: {'line': b'  easy_install.initialize_options(self)\n'}
+[1.142411] (133finalproject) StderrLine: {'line': b'/usr/lib/python3/dist-packages/setuptools/_distutils/cmd.py:66: SetuptoolsDeprecationWarning: setup.py install is deprecated.\n'}
+[1.142525] (133finalproject) StderrLine: {'line': b'!!\n'}
+[1.142567] (133finalproject) StderrLine: {'line': b'\n'}
+[1.142600] (133finalproject) StderrLine: {'line': b'        ********************************************************************************\n'}
+[1.142633] (133finalproject) StderrLine: {'line': b'        Please avoid running ``setup.py`` directly.\n'}
+[1.142665] (133finalproject) StderrLine: {'line': b'        Instead, use pypa/build, pypa/installer or other\n'}
+[1.142713] (133finalproject) StderrLine: {'line': b'        standards-based tools.\n'}
+[1.142745] (133finalproject) StderrLine: {'line': b'\n'}
+[1.142775] (133finalproject) StderrLine: {'line': b'        See https://blog.ganssle.io/articles/2021/10/setup-py-deprecated.html for details.\n'}
+[1.142807] (133finalproject) StderrLine: {'line': b'        ********************************************************************************\n'}
+[1.142837] (133finalproject) StderrLine: {'line': b'\n'}
+[1.142866] (133finalproject) StderrLine: {'line': b'!!\n'}
+[1.142897] (133finalproject) StderrLine: {'line': b'  self.initialize_options()\n'}
+[1.167338] (-) TimerEvent: {}
+[1.233499] (133finalproject) StderrLine: {'line': b'/usr/lib/python3/dist-packages/setuptools/command/easy_install.py:363: UserWarning: Unbuilt egg for pytest-repeat [unknown version] (/usr/lib/python3/dist-packages)\n'}
+[1.233739] (133finalproject) StderrLine: {'line': b'  self.local_index = Environment(self.shadow_path + sys.path)\n'}
+[1.264292] (133finalproject) StdoutLine: {'line': b'running egg_info\n'}
+[1.273087] (-) TimerEvent: {}
+[1.279469] (133finalproject) StdoutLine: {'line': b'writing 133finalproject.egg-info/PKG-INFO\n'}
+[1.279626] (133finalproject) StdoutLine: {'line': b'writing dependency_links to 133finalproject.egg-info/dependency_links.txt\n'}
+[1.279992] (133finalproject) StdoutLine: {'line': b'writing entry points to 133finalproject.egg-info/entry_points.txt\n'}
+[1.280618] (133finalproject) StdoutLine: {'line': b'writing requirements to 133finalproject.egg-info/requires.txt\n'}
+[1.280670] (133finalproject) StdoutLine: {'line': b'writing top-level names to 133finalproject.egg-info/top_level.txt\n'}
+[1.308092] (133finalproject) StdoutLine: {'line': b"reading manifest file '133finalproject.egg-info/SOURCES.txt'\n"}
+[1.308842] (133finalproject) StdoutLine: {'line': b"writing manifest file '133finalproject.egg-info/SOURCES.txt'\n"}
+[1.323456] (133finalproject) StdoutLine: {'line': b'running build_ext\n'}
+[1.323840] (133finalproject) StdoutLine: {'line': b'Creating /home/ubuntu/133finalproject/install/133finalproject/lib/python3.12/site-packages/133finalproject.egg-link (link to .)\n'}
+[1.324299] (133finalproject) StdoutLine: {'line': b'Installing mime script to /home/ubuntu/133finalproject/install/133finalproject/lib/133finalproject\n'}
+[1.324403] (133finalproject) StdoutLine: {'line': b'Installing squat script to /home/ubuntu/133finalproject/install/133finalproject/lib/133finalproject\n'}
+[1.324534] (133finalproject) StdoutLine: {'line': b'\n'}
+[1.324572] (133finalproject) StdoutLine: {'line': b'Installed /home/ubuntu/133finalproject/build/133finalproject\n'}
+[1.325312] (133finalproject) StdoutLine: {'line': b'running install_data\n'}
+[1.325370] (133finalproject) StdoutLine: {'line': b'copying launch/mime.launch.py -> /home/ubuntu/133finalproject/install/133finalproject/share/133finalproject/launch\n'}
+[1.347311] (133finalproject) CommandEnded: {'returncode': 0}
+[1.374177] (-) TimerEvent: {}
+[1.418753] (133finalproject) JobEnded: {'identifier': '133finalproject', 'rc': 0}
+[1.419153] (-) EventReactorShutdown: {}

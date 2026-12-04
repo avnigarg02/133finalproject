@@ -41,9 +41,9 @@ class MimeNode(Node):
 
         # Motion parameters.
         self.period = 4.0       # seconds per sway
-        self.sway   = 0.20      # side-to-side (m)
-        self.dip    = 0.18      # drop at each side (m)
-        self.twist  = 0.08      # hip twist (rad), more overstretches the shoulders
+        self.sway   = 0.50      # side-to-side 
+        self.dip    = 0.18      # drop at each side 
+        self.twist  = 0.08      # hip twist
         self.lam    = 20.0      # IK gain
 
         # Chains: pelvis -> each foot and each hand (back joints held at 0).
@@ -93,10 +93,26 @@ class MimeNode(Node):
         t = self.t
         w = 2*pi / self.period
 
-        # Desired pelvis pose and velocity (world).
-        # IK for each limb: its fixed world pose, seen from the moving pelvis.
-    
-        # Publish joints 
+        # Desired pelvis pose and velocity.
+        pP = self.p0 + np.array([0.0, self.sway*sin(w*t), -self.dip*0.5*(1 - cos(2*w*t))])
+        vP = np.array([0.0, self.sway*w*cos(w*t), -self.dip*w*sin(2*w*t)])
+        RP = Rotz(self.twist*sin(w*t))
+        wP = nz() * self.twist*w*cos(w*t)
+
+        # IK for each limb: its fixed world pose
+        for limb in self.q:
+            pw = p_from_T(self.Tworld[limb])
+            pd = RP.T @ (pw - pP)
+            Rd = RP.T @ R_from_T(self.Tworld[limb])
+            vd = RP.T @ (-vP - np.cross(wP, pw - pP))
+            wd = RP.T @ (-wP)
+
+            (p, R, Jv, Jw) = self.fkin(limb)
+            J  = np.vstack((Jv, Jw))
+            xr = np.concatenate((vd + self.lam*ep(pd, p), wd + self.lam*eR(Rd, R)))
+            self.q[limb] = self.q[limb] + self.dt * (np.linalg.pinv(J) @ xr)
+
+        # Publish joints
         header = Header(stamp=self.now.to_msg(), frame_id='world')
         names  = BACK + ['neck_ry'] + LEG['l'] + LEG['r'] + ARM['l'] + ARM['r']
         pos    = [0.0]*4 + [float(x) for limb in ['lleg', 'rleg', 'larm', 'rarm'] for x in self.q[limb]]

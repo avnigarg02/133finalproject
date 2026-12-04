@@ -40,12 +40,12 @@ class MimeNode(Node):
         self.future = future
 
         # Motion parameters.
-        self.period = 4.0       # seconds per sway
-        self.sway   = 0.50      # side-to-side 
-        self.dip    = 0.18      # drop at each side 
+        self.period = 5.0       # seconds per sway
+        self.sway   = 0.00     # side-to-side (m); more is out of reach
+        self.dip    = 0.30      # drop at each side
         self.twist  = 0.08      # hip twist
         self.lam    = 20.0      # IK gain
-        self.gamma  = 0.1       # damping 
+        self.gamma  = 0.30      
         self.lams   = 5.0       # secondary posture gain
 
         # Chains: pelvis -> each foot and each hand (back joints held at 0).
@@ -120,6 +120,15 @@ class MimeNode(Node):
             qdots = self.lams * (q0 - self.q[limb])
             qdot  = Jdinv @ xr + (np.eye(n) - Jdinv @ J) @ qdots
             self.q[limb] = self.q[limb] + self.dt * qdot
+
+            # Damped Newton-Raphson: pull the limb onto its fixed pose.
+            for _ in range(10):
+                (p, R, Jv, Jw) = self.fkin(limb)
+                e = np.concatenate((ep(pd, p), eR(Rd, R)))
+                if np.linalg.norm(e) < 1e-6:
+                    break
+                J = np.vstack((Jv, Jw))
+                self.q[limb] = self.q[limb] + J.T @ np.linalg.solve(J @ J.T + self.gamma**2 * np.eye(6), e)
 
         # Publish joints
         header = Header(stamp=self.now.to_msg(), frame_id='world')

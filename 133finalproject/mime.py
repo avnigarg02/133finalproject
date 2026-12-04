@@ -45,6 +45,8 @@ class MimeNode(Node):
         self.dip    = 0.18      # drop at each side 
         self.twist  = 0.08      # hip twist
         self.lam    = 20.0      # IK gain
+        self.gamma  = 0.1       # damping 
+        self.lams   = 5.0       # secondary posture gain
 
         # Chains: pelvis -> each foot and each hand (back joints held at 0).
         self.chain = {}
@@ -110,7 +112,14 @@ class MimeNode(Node):
             (p, R, Jv, Jw) = self.fkin(limb)
             J  = np.vstack((Jv, Jw))
             xr = np.concatenate((vd + self.lam*ep(pd, p), wd + self.lam*eR(Rd, R)))
-            self.q[limb] = self.q[limb] + self.dt * (np.linalg.pinv(J) @ xr)
+
+            # Damped pinv
+            n     = len(self.q[limb])
+            Jdinv = J.T @ np.linalg.inv(J @ J.T + self.gamma**2 * np.eye(6))
+            q0    = QLEG0 if 'leg' in limb else QARM0[limb[0]]
+            qdots = self.lams * (q0 - self.q[limb])
+            qdot  = Jdinv @ xr + (np.eye(n) - Jdinv @ J) @ qdots
+            self.q[limb] = self.q[limb] + self.dt * qdot
 
         # Publish joints
         header = Header(stamp=self.now.to_msg(), frame_id='world')

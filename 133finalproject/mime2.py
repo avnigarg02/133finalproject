@@ -123,17 +123,20 @@ class MimeNode(Node):
             start = end
 
         J_contact = np.vstack(rows)
-        U, singular_values, Vt = np.linalg.svd(J_contact, full_matrices=True)
+        contact_command = self.lam * np.concatenate(errors)
+
+        # damped inverse like hw7p3
+        damping = self.gamma**2 * np.eye(J_contact.shape[0])
+        primary = J_contact.T @ np.linalg.solve(
+            J_contact @ J_contact.T + damping, contact_command,
+        )
+
+        # Use the contact null space for strict priority at the velocity level.
+        _, singular_values, Vt = np.linalg.svd(J_contact, full_matrices=True)
         tolerance = (
             np.finfo(float).eps * max(J_contact.shape) * singular_values[0]
         )
         rank = np.count_nonzero(singular_values > tolerance)
-        # Correct contact drift with a damped inverse. Use the undamped
-        # null space for the secondary task so it cannot undo that correction.
-        sigma = singular_values[:rank]
-        gains = sigma / (sigma**2 + self.gamma**2)
-        command = self.lam * np.concatenate(errors)
-        primary = Vt[:rank].T @ (gains * (U[:, :rank].T @ command))
         return primary, Vt[rank:].T
 
     def update(self):
@@ -165,7 +168,8 @@ class MimeNode(Node):
         damping = self.gamma**2 * np.eye(4)
         remaining_command = pelvis_command - primary[:4]
         coefficients = A.T @ np.linalg.solve(A @ A.T + damping, remaining_command)
-        step = self.dt * (primary + Z @ coefficients)
+        secondary = Z @ coefficients
+        step = self.dt * (primary + secondary)
 
         self.pelvis_p += step[:3]
         self.pelvis_yaw += step[3]

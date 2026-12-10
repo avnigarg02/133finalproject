@@ -24,6 +24,5 @@ setup(
     tests_require=['pytest'],
     entry_points={'console_scripts': [
         'squat = 133finalproject.squat:main',
-        'mime  = 133finalproject.mime:main',
     ]},
 )

@@ -9,7 +9,7 @@ from asyncio            import Future
 from rclpy.node         import Node
 from geometry_msgs.msg  import TransformStamped
 from sensor_msgs.msg    import JointState
-from std_msgs.msg       import Header
+from std_msgs.msg       import Float64, Header
 
 from utils.TransformHelpers     import *
 from utils.TrajectoryUtils      import goto
@@ -131,6 +131,7 @@ class SquatNode(Node):
         # Add publishers to send the joint commands
         # add a TF broadcaster, so the desired pose appears in RVIZ.
         self.pubjoint = self.create_publisher(JointState, '/joint_states', 10)
+        self.pubcond  = self.create_publisher(Float64, '/condition', 10)
         self.tfbroad  = tf2_ros.TransformBroadcaster(self)
 
         # Wait for a connection to happen.  This isn't necessary, but
@@ -247,6 +248,12 @@ class SquatNode(Node):
         qdot  = dinv(J1, self.gamma) @ x1
         qdot += dinv(J2 @ nullspace(J1), self.gamma) @ (x2 - J2 @ qdot)
         self.q = q + self.dt * qdot
+
+        # scale the linear rows of each six-row task by 1/L.
+        L = 0.4  # characteristic length in meters
+        row_scale = np.tile([1/L, 1/L, 1/L, 1, 1, 1], 3)
+        Jbar = row_scale[:, None] * np.vstack((J1, J2))
+        self.pubcond.publish(Float64(data=float(np.linalg.cond(Jbar))))
 
         header = Header(stamp=self.now.to_msg(), frame_id='world')
         self.pubjoint.publish(JointState(

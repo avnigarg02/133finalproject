@@ -1,6 +1,8 @@
 '''squat.py
 '''
 
+from std_msgs.msg import Float64
+
 import rclpy
 import numpy as np
 import tf2_ros
@@ -15,6 +17,7 @@ from utils.TransformHelpers     import *
 from hw5code.KinematicChain     import KinematicChain
 
 
+# all the joints, not in the correct order
 ALLJOINTS = [
     'back_bkx', 'back_bky', 'back_bkz', 'neck_ry',
     'l_arm_elx', 'l_arm_ely', 'l_arm_shx', 'l_arm_shz',
@@ -25,9 +28,12 @@ ALLJOINTS = [
     'r_leg_hpz', 'r_leg_hpx', 'r_leg_hpy', 'r_leg_kny', 'r_leg_aky', 'r_leg_akx',
 ]
 
+# joints in the corret order for each chain from pelvis (back joins pelvis to arms)
 BACK = ['back_bkz', 'back_bky', 'back_bkx']
-def legjoints(s): return [f'{s}_leg_{j}' for j in ['hpz', 'hpx', 'hpy', 'kny', 'aky', 'akx']]
-def armjoints(s): return [f'{s}_arm_{j}' for j in ['shz', 'shx', 'ely', 'elx', 'wry', 'wrx', 'wry2']]
+def legjoints(s): 
+    return [f'{s}_leg_{j}' for j in ['hpz', 'hpx', 'hpy', 'kny', 'aky', 'akx']]
+def armjoints(s): 
+    return [f'{s}_arm_{j}' for j in ['shz', 'shx', 'ely', 'elx', 'wry', 'wrx', 'wry2']]
 
 PIECES = {
     'lleg': ('l_foot', legjoints('l')),
@@ -36,6 +42,7 @@ PIECES = {
     'rarm': ('r_hand', BACK + armjoints('r')),
 }
 
+# set the starting joint position, arms are mirrored, legs are slightly bent
 Q0 = np.zeros(len(ALLJOINTS))
 QARM = np.array([-0.9, -0.1, 1.0, 1.7, -0.2, -1.1, -0.9])
 for (s, sign) in [('l', np.ones(7)), ('r', np.array([-1, -1, 1, -1, 1, -1, 1]))]:
@@ -43,38 +50,41 @@ for (s, sign) in [('l', np.ones(7)), ('r', np.array([-1, -1, 1, -1, 1, -1, 1]))]
     Q0[[ALLJOINTS.index(n) for n in armjoints(s)]] = QARM * sign
 
 
+# damped psuedo-inverse to prevent singularities given damping constant gamma
 def dinv(J, gamma):
     return J.T @ np.linalg.inv(J @ J.T + gamma**2 * np.eye(len(J)))
+
 
 def nullspace(J):
     return np.eye(J.shape[1]) - np.linalg.pinv(J, rcond=1e-4) @ J
 
 
 class SquatNode(Node):
+    # Initialization.
     def __init__(self, name, future):
+        # Initialize the node and store the future object (to end).
         super().__init__(name)
         self.future = future
 
-        # Hand path: (side, up) stops in units of amp, pause then slide.
-        self.stops = [(0, 0), (0, 1), (0, 0), (0, -1), (0, 0), (1, 0), (0, 0), (-1, 0)]
-        self.amp   = 0.25       # m
-        self.hold  = 0.4        # s
-        self.move  = 1.0        # s
+        ##############################################################
 
-        self.lam   = 20.0       # task gain
-        self.lams  = 2.0        # posture gain
-        self.gamma = 0.1        # damping
+        self.lam   = 20.0             # primary task lambda
+        self.lams  = self.lam / 10    # secondary task lambda
+        self.gamma = 0.1              # damping constant
 
+        # make four chains from pelvis to each foot and hand
         self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
                        for (k, (tip, names)) in PIECES.items()}
+        # select the relevant columns of the full 30-joint vector for each chain
         self.cols   = {k: [ALLJOINTS.index(n) for n in names]
                        for (k, (_, names)) in PIECES.items()}
         self.q = Q0.copy()
 
-        # Anchor: the left foot is FIXED in the world, on the ground under
-        # an upright pelvis.
-        (pL, RL, _, _) = self.fkin('lleg', self.q)
-        self.T_world_foot = T_from_Rp(RL, np.array([pL[0], pL[1], 0.0]))
+        # Anchor: the left foot is FIXED in the world
+        # p_p2lf is left foot relative to pelvis
+        # set z = 0 to get left foot relative to world frame
+        (p_p2lf, R_p2lf, _, _) = self.fkin('lleg', self.q)
+        self.T_w2lf = T_from_Rp(R_p2lf, np.array([p_p2lf[0], p_p2lf[1], 0.0]))
 
         # Start poses: right-foot target and the hand-path centers.
         self.T0 = {}
@@ -82,42 +92,62 @@ class SquatNode(Node):
             (p, R, _) = self.chain(k, self.q)
             self.T0[k] = (p, R)
 
-        # Publishers.
+        ##############################################################
+        # Setup the logistics of the node:
+        # Add publishers to send the joint commands
+        # add a TF broadcaster, so the desired pose appears in RVIZ.
         self.pubjoint = self.create_publisher(JointState, '/joint_states', 10)
         self.tfbroad  = tf2_ros.TransformBroadcaster(self)
 
+        # Create the publisher for the condition number.
+        self.pubcond = self.create_publisher(Float64, '/condition', 10)
+
+        # Wait for a connection to happen.  This isn't necessary, but
+        # means we don't start until the rest of the system is ready.
         self.get_logger().info("Waiting for a /joint_states subscriber...")
-        while not self.count_subscribers('/joint_states'):
+        while(not self.count_subscribers('/joint_states')):
             pass
 
-        self.dt    = 0.01
-        self.t     = -self.dt
-        self.now   = self.get_clock().now()
+        # Set up the timer to update at 100Hz, with (t=0) occuring in
+        # the first update cycle (dt) from now.
+        self.dt    = 0.01                       # 100Hz.
+        self.t     = -self.dt                   # Seconds since start
+        self.now   = self.get_clock().now()     # ROS time since 1970
         self.timer = self.create_timer(self.dt, self.update)
+        self.get_logger().info("Running with dt of %f seconds (%fHz)" %
+                               (self.dt, 1/self.dt))
 
+    # Shutdown
     def shutdown(self):
+        # Destroy the timer, then shut down the node.
         self.timer.destroy()
         self.destroy_node()
 
     def fkin(self, k, q):
+        # return the forward kinematics of chain k given the full joint vector q
+        # selects the relevant columns of q for the chain and calls the chain's fkin
+        # relative to the pelvis frame
         return self.chains[k].fkin(q[self.cols[k]])
 
     def pelvis(self, q):
-        (pL, RL, JvL, JwL) = self.fkin('lleg', q)
-        RP = R_from_T(self.T_world_foot) @ RL.T
-        pP = p_from_T(self.T_world_foot) - RP @ pL
-        return (pP, RP, pL, JvL, JwL)
+        # find the pelvis position in world frame 
+        (p_p2lf, R_p2lf, Jv_p2lf, Jw_p2lf) = self.fkin('lleg', q)
+        R_w2p = R_from_T(self.T_w2lf) @ R_p2lf.T
+        p_w2p = p_from_T(self.T_w2lf) - R_w2p @ p_p2lf
+        return (p_w2p, R_w2p, p_p2lf, Jv_p2lf, Jw_p2lf)
 
     def chain(self, k, q):
-        (pP, RP, pL, JvL, JwL) = self.pelvis(q)
-        (p, R, Jv, Jw) = self.fkin(k, q)
+        # find the position of the tip of chain k (referred to as e) in world frame
+        (p_w2p, R_w2p, p_p2lf, Jv_p2lf, Jw_p2lf) = self.pelvis(q)
+        (p_p2e, R_p2e, Jv_p2e, Jw_p2e) = self.fkin(k, q)
 
+        # make the 6 x 30 Jacobian for the chain in world frame
         J = np.zeros((6, len(q)))
-        J[:3, self.cols['lleg']] = RP @ (-JvL - np.cross(JwL.T, p - pL).T)
-        J[3:, self.cols['lleg']] = -RP @ JwL
-        J[:3, self.cols[k]] = RP @ Jv
-        J[3:, self.cols[k]] = RP @ Jw
-        return (pP + RP @ p, RP @ R, J)
+        J[:3, self.cols['lleg']] = R_w2p @ (-Jv_p2lf - np.cross(Jw_p2lf.T, p_p2e - p_p2lf).T)
+        J[3:, self.cols['lleg']] = -R_w2p @ Jw_p2lf
+        J[:3, self.cols[k]] = R_w2p @ Jv_p2e
+        J[3:, self.cols[k]] = R_w2p @ Jw_p2e
+        return (p_w2p + R_w2p @ p_p2e, R_w2p @ R_p2e, J)
 
     def hand_offset(self, t):
         seg = self.hold + self.move

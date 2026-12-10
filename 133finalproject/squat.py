@@ -55,10 +55,6 @@ def dinv(J, gamma):
     return J.T @ np.linalg.inv(J @ J.T + gamma**2 * np.eye(len(J)))
 
 
-def nullspace(J):
-    return np.eye(J.shape[1]) - np.linalg.pinv(J, rcond=1e-4) @ J
-
-
 class SquatNode(Node):
     # Initialization.
     def __init__(self, name, future):
@@ -68,9 +64,17 @@ class SquatNode(Node):
 
         ##############################################################
 
-        self.lam   = 20.0             # primary task lambda
-        self.lams  = self.lam / 10    # secondary task lambda
-        self.gamma = 0.1              # damping constant
+        # # Hand path: (side, up) stops in units of amp, pause then slide.
+        # self.stops = [(0, 0), (0, 1), (0, 0), (0, -1), (0, 0), (1, 0), (0, 0), (-1, 0)]
+        # self.amp   = 0.25       # m
+        # self.hold  = 0.4        # s
+        # self.move  = 1.0        # s
+
+        # self.lam   = 10.0             # task lambda, 0.1/dt at 100Hz (per notes)
+        # self.gamma = 0.1              # damping constant
+
+        # last cycle's desired hand offset, for the error e(t_{k-1})
+        self.dp_last = np.zeros(3)
 
         # make four chains from pelvis to each foot and hand
         self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
@@ -189,15 +193,18 @@ class SquatNode(Node):
         self.now += rclpy.time.Duration(seconds=self.dt)
         q = self.q
 
+        # desired offset/velocity at t_k; the error uses last cycle's offset
         (dp, dv) = self.hand_offset(self.t)
         (J1, x1) = self.task('rleg', q, np.zeros(3), np.zeros(3))
-        (Jl, xl) = self.task('larm', q, dp, dv)
-        (Jr, xr) = self.task('rarm', q, dp, dv)
+        (Jl, xl) = self.task('larm', q, self.dp_last, dv)
+        (Jr, xr) = self.task('rarm', q, self.dp_last, dv)
         (J2, x2) = (np.vstack((Jl, Jr)), np.r_[xl, xr])
+        self.dp_last = dp
 
-        qdot  = dinv(J1, self.gamma) @ x1
-        qdot += dinv(J2 @ nullspace(J1), self.gamma) @ (x2 - J2 @ qdot)
-        qdot += nullspace(np.vstack((J1, J2))) @ (self.lams * (Q0 - q))
+        # stack the foot and hand tasks into one 18 x 30 task, solve together
+        J = np.vstack((J1, J2))
+        x = np.r_[x1, x2]
+        qdot = dinv(J, self.gamma) @ x
         self.q = q + self.dt * qdot
 
         header = Header(stamp=self.now.to_msg(), frame_id='world')

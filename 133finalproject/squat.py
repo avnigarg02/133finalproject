@@ -1,8 +1,6 @@
 '''squat.py
 '''
 
-from std_msgs.msg import Float64
-
 import rclpy
 import numpy as np
 import tf2_ros
@@ -55,10 +53,25 @@ for (s, sign) in [('l', np.ones(7)), ('r', np.array([-1, -1, 1, -1, 1, -1, 1]))]
     Q0[[ALLJOINTS.index(n) for n in legjoints(s)]] = [0.0, 0.0, -0.3, 0.6, -0.3, 0.0]
     Q0[[ALLJOINTS.index(n) for n in armjoints(s)]] = QARM * sign
 
+# Mime path. Each waypoint: (offset from the hand's start in m as (forward, outward, up),
+# which wall the palm is pressed on). 
+SIDE, UP, DOWN = 0.25, 0.30, 0.25
+PATH = [((0, 0,    0),     'front'),    # start, on the front wall
+        ((0, SIDE, 0),     'side'),     # slide out to the side wall
+        ((0, SIDE, -DOWN), 'side'),     # slide down the side wall
+        ((0, 0,    0),     'front'),    # back to start
+        ((0, 0,    UP),    'front'),    # reach up the front wall
+        ((0, 0,    -DOWN), 'front'),    # reach down the front wall
+        ((0, 0,    0),     'front')]    # back to start
+
 
 # damped psuedo-inverse to prevent singularities given damping constant gamma
 def dinv(J, gamma):
     return J.T @ np.linalg.inv(J @ J.T + gamma**2 * np.eye(len(J)))
+
+# projector onto the nullspace of J, joint motions that don't move J's task
+def nullspace(J):
+    return np.eye(J.shape[1]) - np.linalg.pinv(J, rcond=1e-4) @ J
 
 
 class SquatNode(Node):
@@ -70,9 +83,13 @@ class SquatNode(Node):
 
         ##############################################################
 
-        self.move_time = 3.0  # seconds per path segment
+        self.move_time = 1.0  # seconds per move between waypoints
         self.lam = 10.0       # task gain
         self.gamma = 0.1      # damping constant
+        # posture (lowest priority) gains pulling joints toward Q0, stiffer
+        # on the back so one hand's move doesn't twist the torso
+        self.lams = np.full(len(ALLJOINTS), 2.0)
+        self.lams[[ALLJOINTS.index(n) for n in BACK]] = 40.0
 
         # make four chains from pelvis to each foot and hand
         self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
@@ -98,35 +115,20 @@ class SquatNode(Node):
             (p, R, _) = self.chain(k, self.q)
             self.T0[k] = (p, R)
 
-        # Each waypoint contains the left and right hand's world XYZ positions.
-        self.hands0 = np.array([self.T0['larm'][0], self.T0['rarm'][0]])
+        # Turn PATH into world (position, orientation) waypoints for each
+        # hand. 
+        self.waypoints = {}
+        for (k, s) in (('larm', 1), ('rarm', -1)):
+            (p0, R0) = self.T0[k]
+            y = s * nx()                        # palm normal, pointing into the front wall
+            z = R0[:, 2] * [0, 1, 1]            # hand's z axis, flattened onto the wall
+            z /= np.linalg.norm(z)
+            Rfront = np.column_stack((cross(y, z), y, z))
+            R = {'front': Rfront, 'side': Rotz(s * np.radians(85)) @ Rfront}
+            self.waypoints[k] = [(p0 + np.multiply(d, [1, s, 1]), R[wall]) for (d, wall) in PATH]
 
-        # Box bounds in world meters, extending from the starting hands toward the body.
-        top_z = self.hands0[:, 2].max()
-        box_depth = 0.15
-        box_height = 0.50
-        self.box_min = np.array([
-            self.hands0[:, 0].min() - box_depth, self.hands0[:, 1].min() - 0.10, top_z - box_height,
-        ])
-        self.box_max = np.array([
-            self.hands0[:, 0].max(), self.hands0[:, 1].max() + 0.10, top_z,
-        ])
-
-        self.hands_b = self.hands0 + np.array([-box_depth, 0.0, 0.0])
-        self.hands_c = self.hands_b + np.array([[0.0, 0.10, 0.0], [0.0, -0.10, 0.0]])
-        self.hand_positions_last = self.hands0
-
-        self.hand_front_R = {}
-        self.hand_side_R = {}
-        for k, sign in (('larm', 1), ('rarm', -1)):
-            # The contact normal is local +y on the left and -y on the right.
-            front_y = sign * nx()
-            front_z = self.T0[k][1][:, 2].copy()
-            front_z[0] = 0.0
-            front_z /= np.linalg.norm(front_z)
-            front_R = np.column_stack((cross(front_y, front_z), front_y, front_z))
-            self.hand_front_R[k] = front_R
-            self.hand_side_R[k] = Rotz(sign * np.pi / 2) @ front_R
+        # One loop = left hand's turn, then right hand's turn.
+        self.period = 2 * (len(PATH) - 1) * self.move_time
 
         ##############################################################
         # Setup the logistics of the node:
@@ -134,9 +136,6 @@ class SquatNode(Node):
         # add a TF broadcaster, so the desired pose appears in RVIZ.
         self.pubjoint = self.create_publisher(JointState, '/joint_states', 10)
         self.tfbroad  = tf2_ros.TransformBroadcaster(self)
-
-        # Create the publisher for the condition number.
-        self.pubcond = self.create_publisher(Float64, '/condition', 10)
 
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
@@ -209,58 +208,50 @@ class SquatNode(Node):
         J = np.vstack((R_w2lf @ Jv_lf2e, R_w2lf @ Jw_lf2e))
         return (p_w2lf + R_w2lf @ p_lf2e, R_w2lf @ R_lf2e, J)
 
-    def path(self, t, duration, start, end):
-        # Clamp each waypoint to the box before interpolating.
-        t = min(max(t, 0.0), duration)
-        start = np.clip(start, self.box_min, self.box_max)
-        end = np.clip(end, self.box_min, self.box_max)
-        return goto(t, duration, start, end)
+    def hand_path(self, k, t):
+        # Desired (p, v, R, w) of hand k at time t.  The left hand moves in
+        # the first half of each loop, the right in the second; otherwise
+        # the hand holds at its start.
+        T = self.move_time
+        n = len(PATH) - 1
+        t = t % self.period - (self.period/2 if k == 'rarm' else 0)
+        t = min(max(t, 0.0), n*T)
+        i = min(int(t // T), n-1)               # which move we're in
+        ((p0, R0), (p1, R1)) = self.waypoints[k][i:i+2]
+        (p, v)    = goto(t - i*T, T, p0, p1)
+        (s, sdot) = goto(t - i*T, T, 0.0, 1.0)
+        return (p, v, Rinter(R0, R1, s), winter(R0, R1, sdot))
 
-    def hand_motion(self, k, hand, t):
-        # Clamp local time so this hand holds before and after its turn.
-        t = min(max(t, 0.0), 2.0 * self.move_time)
-        if t < self.move_time:
-            start, end = self.hands0[hand], self.hands_b[hand]
-            R_start, R_end = self.T0[k][1], self.hand_front_R[k]
-        else:
-            t -= self.move_time
-            start, end = self.hands_b[hand], self.hands_c[hand]
-            R_start, R_end = self.hand_front_R[k], self.hand_side_R[k]
-
-        p, v = self.path(t, self.move_time, start, end)
-        s, sdot = goto(t, self.move_time, 0.0, 1.0)
-        return p, v, Rinter(R_start, R_end, s), winter(R_start, R_end, sdot)
-
-    def task(self, k, q, pd, vd, Rd=None, wd=None):
+    def task(self, k, q, pd, vd, Rd, wd):
+        # reference velocity = desired velocity + lam * error (to last target)
         (p, R, J) = self.chain(k, q)
-        if Rd is None:
-            Rd = self.T0[k][1]
-            wd = np.zeros(3)
         return (J, np.r_[vd + self.lam * ep(pd, p), wd + self.lam * eR(Rd, R)])
 
     def update(self):
-        # Increment time.  We do so explicitly to avoid system jitter.
+        # Increment time. We do so explicitly to avoid system jitter.
         self.t   = self.t   + self.dt
         self.now = self.now + rclpy.time.Duration(seconds=self.dt)
-        
         q = self.q
 
-        left_p, left_v, left_R, left_w = self.hand_motion('larm', 0, self.t)
-        right_p, right_v, right_R, right_w = self.hand_motion(
-            'rarm', 1, self.t - 2.0 * self.move_time)
+        # Tasks: right foot holds still, hands follow their paths. 
+        (pfoot, Rfoot) = self.T0['rleg']
+        (_, left_v, _, left_w)   = self.hand_path('larm', self.t)
+        (_, right_v, _, right_w) = self.hand_path('rarm', self.t)
+        (left_last, _, left_Rlast, _)   = self.hand_path('larm', self.t - self.dt)
+        (right_last, _, right_Rlast, _) = self.hand_path('rarm', self.t - self.dt)
 
-        # Use current desired velocities and the previous desired positions for feedback.
-        left_last, right_last = self.hand_positions_last
-        (J1, x1) = self.task('rleg', q, self.T0['rleg'][0], np.zeros(3))
-        (Jl, xl) = self.task('larm', q, left_last, left_v, left_R, left_w)
-        (Jr, xr) = self.task('rarm', q, right_last, right_v, right_R, right_w)
+        (J1, x1) = self.task('rleg', q, pfoot, np.zeros(3), Rfoot, np.zeros(3))
+        (Jl, xl) = self.task('larm', q, left_last, left_v, left_Rlast, left_w)
+        (Jr, xr) = self.task('rarm', q, right_last, right_v, right_Rlast, right_w)
         (J2, x2) = (np.vstack((Jl, Jr)), np.r_[xl, xr])
-        self.hand_positions_last = (left_p, right_p)
 
-        # stack the foot and hand tasks into one 18 x 30 task, solve together
-        J = np.vstack((J1, J2))
-        x = np.r_[x1, x2]
-        qdot = dinv(J, self.gamma) @ x
+        # Solve by priority:
+        # primary: right foot stays planted
+        # secondary: hands, using only motion that doesn't move the foot
+        # posture: pull toward Q0 with whatever freedom is left over
+        qdot  = dinv(J1, self.gamma) @ x1
+        qdot += dinv(J2 @ nullspace(J1), self.gamma) @ (x2 - J2 @ qdot)
+        qdot += nullspace(np.vstack((J1, J2))) @ (self.lams * (Q0 - q))
         self.q = q + self.dt * qdot
 
         header = Header(stamp=self.now.to_msg(), frame_id='world')

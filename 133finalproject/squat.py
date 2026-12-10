@@ -1,18 +1,10 @@
 '''squat.py
-
-   Make Atlas squat: the feet stay planted on the ground while the
-   pelvis moves down and back up.
-
-   Node:        /squat
-   Publish:     /joint_states           sensor_msgs/JointState
-   Broadcast:   world -> pelvis TF (computed from the fixed left foot)
 '''
 
 import rclpy
 import numpy as np
 import tf2_ros
 
-from math               import pi, cos, sin
 from asyncio            import Future
 from rclpy.node         import Node
 from geometry_msgs.msg  import TransformStamped
@@ -33,9 +25,29 @@ ALLJOINTS = [
     'r_leg_hpz', 'r_leg_hpx', 'r_leg_hpy', 'r_leg_kny', 'r_leg_aky', 'r_leg_akx',
 ]
 
-# Leg joints in CHAIN ORDER
-def legjoints(side):
-    return [f'{side}_leg_{j}' for j in ['hpz', 'hpx', 'hpy', 'kny', 'aky', 'akx']]
+BACK = ['back_bkz', 'back_bky', 'back_bkx']
+def legjoints(s): return [f'{s}_leg_{j}' for j in ['hpz', 'hpx', 'hpy', 'kny', 'aky', 'akx']]
+def armjoints(s): return [f'{s}_arm_{j}' for j in ['shz', 'shx', 'ely', 'elx', 'wry', 'wrx', 'wry2']]
+
+PIECES = {
+    'lleg': ('l_foot', legjoints('l')),
+    'rleg': ('r_foot', legjoints('r')),
+    'larm': ('l_hand', BACK + armjoints('l')),
+    'rarm': ('r_hand', BACK + armjoints('r')),
+}
+
+Q0 = np.zeros(len(ALLJOINTS))
+QARM = np.array([-0.9, -0.1, 1.0, 1.7, -0.2, -1.1, -0.9])
+for (s, sign) in [('l', np.ones(7)), ('r', np.array([-1, -1, 1, -1, 1, -1, 1]))]:
+    Q0[[ALLJOINTS.index(n) for n in legjoints(s)]] = [0.0, 0.0, -0.3, 0.6, -0.3, 0.0]
+    Q0[[ALLJOINTS.index(n) for n in armjoints(s)]] = QARM * sign
+
+
+def dinv(J, gamma):
+    return J.T @ np.linalg.inv(J @ J.T + gamma**2 * np.eye(len(J)))
+
+def nullspace(J):
+    return np.eye(J.shape[1]) - np.linalg.pinv(J, rcond=1e-4) @ J
 
 
 class SquatNode(Node):
@@ -43,31 +55,32 @@ class SquatNode(Node):
         super().__init__(name)
         self.future = future
 
-        # Squat parameters.
-        self.depth  = 0.3
-        self.period = 4.0       
-        self.reps   = 15         
-        self.lam    = 20.0      
+        # Hand path: (side, up) stops in units of amp, pause then slide.
+        self.stops = [(0, 0), (0, 1), (0, 0), (0, -1), (0, 0), (1, 0), (0, 0), (-1, 0)]
+        self.amp   = 0.25       # m
+        self.hold  = 0.4        # s
+        self.move  = 1.0        # s
 
-        # Kinematic chains for both legs.
-        self.legs = {}
-        for side in ['l', 'r']:
-            names = legjoints(side)
-            chain = KinematicChain(self, 'pelvis', f'{side}_foot', names)
+        self.lam   = 20.0       # task gain
+        self.lams  = 2.0        # posture gain
+        self.gamma = 0.1        # damping
 
-            q0 = np.array([0.0, 0.0, -0.3, 0.6, -0.3, 0.0])
-            (p0, R0, _, _) = chain.fkin(q0)
+        self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
+                       for (k, (tip, names)) in PIECES.items()}
+        self.cols   = {k: [ALLJOINTS.index(n) for n in names]
+                       for (k, (_, names)) in PIECES.items()}
+        self.q = Q0.copy()
 
-            self.legs[side] = dict(names=names, chain=chain,
-                                   q=q0.copy(), qdot=np.zeros(6),
-                                   p0=p0, R0=R0, pdlast=p0.copy())
+        # Anchor: the left foot is FIXED in the world, on the ground under
+        # an upright pelvis.
+        (pL, RL, _, _) = self.fkin('lleg', self.q)
+        self.T_world_foot = T_from_Rp(RL, np.array([pL[0], pL[1], 0.0]))
 
-        # Anchor: the left foot is FIXED in the world (on the ground,
-        # z = 0, under the starting pelvis).  The pelvis pose is then
-        # derived from this foot through the leg kinematics.
-        pl0 = self.legs['l']['p0']
-        self.T_world_foot = T_from_Rp(self.legs['l']['R0'],
-                                      np.array([pl0[0], pl0[1], 0.0]))
+        # Start poses: right-foot target and the hand-path centers.
+        self.T0 = {}
+        for k in ['rleg', 'larm', 'rarm']:
+            (p, R, _) = self.chain(k, self.q)
+            self.T0[k] = (p, R)
 
         # Publishers.
         self.pubjoint = self.create_publisher(JointState, '/joint_states', 10)
@@ -86,56 +99,66 @@ class SquatNode(Node):
         self.timer.destroy()
         self.destroy_node()
 
+    def fkin(self, k, q):
+        return self.chains[k].fkin(q[self.cols[k]])
+
+    def pelvis(self, q):
+        (pL, RL, JvL, JwL) = self.fkin('lleg', q)
+        RP = R_from_T(self.T_world_foot) @ RL.T
+        pP = p_from_T(self.T_world_foot) - RP @ pL
+        return (pP, RP, pL, JvL, JwL)
+
+    def chain(self, k, q):
+        (pP, RP, pL, JvL, JwL) = self.pelvis(q)
+        (p, R, Jv, Jw) = self.fkin(k, q)
+
+        J = np.zeros((6, len(q)))
+        J[:3, self.cols['lleg']] = RP @ (-JvL - np.cross(JwL.T, p - pL).T)
+        J[3:, self.cols['lleg']] = -RP @ JwL
+        J[:3, self.cols[k]] = RP @ Jv
+        J[3:, self.cols[k]] = RP @ Jw
+        return (pP + RP @ p, RP @ R, J)
+
+    def hand_offset(self, t):
+        seg = self.hold + self.move
+        k = int(t // seg)
+        a = np.array(self.stops[k % len(self.stops)], dtype=float)
+        b = np.array(self.stops[(k+1) % len(self.stops)], dtype=float)
+        x = max(0.0, (t - k*seg - self.hold) / self.move)
+        s    = 10*x**3 - 15*x**4 + 6*x**5
+        sdot = (30*x**2 - 60*x**3 + 30*x**4) / self.move
+        return (self.amp * np.r_[0, a + s*(b - a)], self.amp * np.r_[0, sdot*(b - a)])
+
+    def task(self, k, q, offset, vd):
+        (p, R, J) = self.chain(k, q)
+        (p0, R0) = self.T0[k]
+        return (J, np.r_[vd + self.lam * ep(p0 + offset, p), self.lam * eR(R0, R)])
+
     def update(self):
         self.t   += self.dt
         self.now += rclpy.time.Duration(seconds=self.dt)
+        q = self.q
 
-        if self.t > self.reps * self.period:
-            self.future.set_result("Squats complete")
-            return
+        (dp, dv) = self.hand_offset(self.t)
+        (J1, x1) = self.task('rleg', q, np.zeros(3), np.zeros(3))
+        (Jl, xl) = self.task('larm', q, dp, dv)
+        (Jr, xr) = self.task('rarm', q, dp, dv)
+        (J2, x2) = (np.vstack((Jl, Jr)), np.r_[xl, xr])
 
-        # Pelvis drop d(t): smooth 0 -> depth -> 0 cosine each period.
-        w    = 2*pi / self.period
-        d    = 0.5 * self.depth * (1 - cos(w * self.t))
-        ddot = 0.5 * self.depth * w * sin(w * self.t)
-
-        for leg in self.legs.values():
-            pd = leg['p0'] + np.array([0.0, 0.0, d])
-            vd = np.array([0.0, 0.0, ddot])
-            Rd = leg['R0']
-            wd = np.zeros(3)
-
-            (p, R, Jv, Jw) = leg['chain'].fkin(leg['q'])
-            vr = vd + self.lam * ep(leg['pdlast'], p)
-            wr = wd + self.lam * eR(Rd, R)
-            J  = np.vstack((Jv, Jw))
-            qdot = np.linalg.solve(J, np.concatenate((vr, wr)))
-
-            leg['q']      = leg['q'] + self.dt * qdot
-            leg['qdot']   = qdot
-            leg['pdlast'] = pd
-
-        # Publish every joint (non-leg joints stay at zero).
-        pos = dict.fromkeys(ALLJOINTS, 0.0)
-        vel = dict.fromkeys(ALLJOINTS, 0.0)
-        for leg in self.legs.values():
-            for (n, qi, qdi) in zip(leg['names'], leg['q'], leg['qdot']):
-                pos[n], vel[n] = qi, qdi
+        qdot  = dinv(J1, self.gamma) @ x1
+        qdot += dinv(J2 @ nullspace(J1), self.gamma) @ (x2 - J2 @ qdot)
+        qdot += nullspace(np.vstack((J1, J2))) @ (self.lams * (Q0 - q))
+        self.q = q + self.dt * qdot
 
         header = Header(stamp=self.now.to_msg(), frame_id='world')
         self.pubjoint.publish(JointState(
             header=header, name=ALLJOINTS,
-            position=[pos[n] for n in ALLJOINTS],
-            velocity=[vel[n] for n in ALLJOINTS]))
+            position=self.q.tolist(), velocity=qdot.tolist()))
 
-        # Place the pelvis FROM THE FIXED FOOT:
-        #   T_world_pelvis = T_world_foot * inv(T_pelvis_foot(q))
-        left = self.legs['l']
-        (p, R, _, _) = left['chain'].fkin(left['q'])
-        T_world_pelvis = self.T_world_foot @ np.linalg.inv(T_from_Rp(R, p))
+        (pP, RP, _, _, _) = self.pelvis(self.q)
         self.tfbroad.sendTransform(TransformStamped(
             header=header, child_frame_id='pelvis',
-            transform=Transform_from_T(T_world_pelvis)))
+            transform=Transform_from_T(T_from_Rp(RP, pP))))
 
 
 def main(args=None):

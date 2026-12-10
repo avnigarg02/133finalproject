@@ -14,7 +14,12 @@ from sensor_msgs.msg    import JointState
 from std_msgs.msg       import Header
 
 from utils.TransformHelpers     import *
-from hw5code.KinematicChain     import KinematicChain
+from utils.TrajectoryUtils      import goto
+
+if __package__:
+    from .KinematicChain import KinematicChain
+else:
+    from KinematicChain import KinematicChain
 
 
 # all the joints, not in the correct order
@@ -64,17 +69,9 @@ class SquatNode(Node):
 
         ##############################################################
 
-        # # Hand path: (side, up) stops in units of amp, pause then slide.
-        # self.stops = [(0, 0), (0, 1), (0, 0), (0, -1), (0, 0), (1, 0), (0, 0), (-1, 0)]
-        # self.amp   = 0.25       # m
-        # self.hold  = 0.4        # s
-        # self.move  = 1.0        # s
-
-        # self.lam   = 10.0             # task lambda, 0.1/dt at 100Hz (per notes)
-        # self.gamma = 0.1              # damping constant
-
-        # last cycle's desired hand offset, for the error e(t_{k-1})
-        self.dp_last = np.zeros(3)
+        self.move_time = 3.0  # seconds per path segment
+        self.lam = 10.0       # task gain
+        self.gamma = 0.1      # damping constant
 
         # make four chains from pelvis to each foot and hand
         self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
@@ -82,8 +79,10 @@ class SquatNode(Node):
         # select the relevant columns of the full 30-joint vector for each chain
         self.cols   = {k: [ALLJOINTS.index(n) for n in names]
                        for (k, (_, names)) in PIECES.items()}
-        # blank (zero) but full-sized 3 x 30 Jacobian
+
+        # make the blank full sized 3x30 Jacobian to copy into for each chain
         self.Jblank = np.zeros((3, len(ALLJOINTS)))
+
         self.q = Q0.copy()
 
         # Anchor: the left foot is FIXED in the world
@@ -92,11 +91,16 @@ class SquatNode(Node):
         (p_p2lf, R_p2lf, _, _) = self.fkin('lleg', self.q)
         self.T_w2lf = T_from_Rp(R_p2lf, np.array([p_p2lf[0], p_p2lf[1], 0.0]))
 
-        # Start poses: right-foot target and the hand-path centers.
+        # Start poses: fixed right-foot target and initial hand poses.
         self.T0 = {}
         for k in ['rleg', 'larm', 'rarm']:
             (p, R, _) = self.chain(k, self.q)
             self.T0[k] = (p, R)
+
+        # Each waypoint contains the left and right hand's world XYZ positions.
+        self.hands_a = np.array([self.T0['larm'][0], self.T0['rarm'][0]])
+        self.hands_b = self.hands_a + np.array([0.0, 0.0, -0.5])
+        self.hand_positions_last = self.hands_a
 
         ##############################################################
         # Setup the logistics of the node:
@@ -155,13 +159,13 @@ class SquatNode(Node):
         (p_p2lf, R_p2lf, Jv_p2lf, Jw_p2lf) = self.fkin('lleg', q)
         (p_p2e, R_p2e, Jv_p2e, Jw_p2e) = self.fkin(k, q)
 
-        # Step 1: expand the Jacobians to full size (3 x 30)
+        # Expand the Jacobians to the full 30-joint vector
         Jv_p2lf = self.expand('lleg', Jv_p2lf)
         Jw_p2lf = self.expand('lleg', Jw_p2lf)
         Jv_p2e  = self.expand(k, Jv_p2e)
         Jw_p2e  = self.expand(k, Jw_p2e)
 
-        # Step 2: combine pelvis->lfoot and pelvis->e into lfoot->e
+        # Combine pelvis->lfoot and pelvis->e into lfoot->e
         p_lf2e  = R_p2lf.T @ (p_p2e - p_p2lf)
         R_lf2e  = R_p2lf.T @ R_p2e
         Jv_lf2e = R_p2lf.T @ (Jv_p2e - Jv_p2lf + crossmat(p_p2e - p_p2lf) @ Jw_p2lf)
@@ -173,33 +177,42 @@ class SquatNode(Node):
         J = np.vstack((R_w2lf @ Jv_lf2e, R_w2lf @ Jw_lf2e))
         return (p_w2lf + R_w2lf @ p_lf2e, R_w2lf @ R_lf2e, J)
 
-    def hand_offset(self, t):
-        seg = self.hold + self.move
-        k = int(t // seg)
-        a = np.array(self.stops[k % len(self.stops)], dtype=float)
-        b = np.array(self.stops[(k+1) % len(self.stops)], dtype=float)
-        x = max(0.0, (t - k*seg - self.hold) / self.move)
-        s    = 10*x**3 - 15*x**4 + 6*x**5
-        sdot = (30*x**2 - 60*x**3 + 30*x**4) / self.move
-        return (self.amp * np.r_[0, a + s*(b - a)], self.amp * np.r_[0, sdot*(b - a)])
+    def path(self, t, duration, start, end):
+        """Return hand positions and velocities for one world-frame segment.
 
-    def task(self, k, q, offset, vd):
+        Time is relative to the segment. Each waypoint is (left_xyz, right_xyz).
+        """
+        t = min(max(t, 0.0), duration)
+        return goto(t, duration, np.asarray(start), np.asarray(end))
+
+    def task(self, k, q, pd, vd):
         (p, R, J) = self.chain(k, q)
-        (p0, R0) = self.T0[k]
-        return (J, np.r_[vd + self.lam * ep(p0 + offset, p), self.lam * eR(R0, R)])
+        (_, R0) = self.T0[k]
+        return (J, np.r_[vd + self.lam * ep(pd, p), self.lam * eR(R0, R)])
 
     def update(self):
-        self.t   += self.dt
-        self.now += rclpy.time.Duration(seconds=self.dt)
+        # Increment time.  We do so explicitly to avoid system jitter.
+        self.t   = self.t   + self.dt
+        self.now = self.now + rclpy.time.Duration(seconds=self.dt)
+        
         q = self.q
 
-        # desired offset/velocity at t_k; the error uses last cycle's offset
-        (dp, dv) = self.hand_offset(self.t)
-        (J1, x1) = self.task('rleg', q, np.zeros(3), np.zeros(3))
-        (Jl, xl) = self.task('larm', q, self.dp_last, dv)
-        (Jr, xr) = self.task('rarm', q, self.dp_last, dv)
+        
+        t = self.t % (2.0 * self.move_time)
+        if t < self.move_time:
+            hand_positions, (left_v, right_v) = self.path(
+                t, self.move_time, self.hands_a, self.hands_b)
+        else:
+            hand_positions, (left_v, right_v) = self.path(
+                t - self.move_time, self.move_time, self.hands_b, self.hands_a)
+
+        # Use current desired velocities and the previous desired positions for feedback.
+        left_last, right_last = self.hand_positions_last
+        (J1, x1) = self.task('rleg', q, self.T0['rleg'][0], np.zeros(3))
+        (Jl, xl) = self.task('larm', q, left_last, left_v)
+        (Jr, xr) = self.task('rarm', q, right_last, right_v)
         (J2, x2) = (np.vstack((Jl, Jr)), np.r_[xl, xr])
-        self.dp_last = dp
+        self.hand_positions_last = hand_positions
 
         # stack the foot and hand tasks into one 18 x 30 task, solve together
         J = np.vstack((J1, J2))

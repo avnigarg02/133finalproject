@@ -78,6 +78,8 @@ class SquatNode(Node):
         # select the relevant columns of the full 30-joint vector for each chain
         self.cols   = {k: [ALLJOINTS.index(n) for n in names]
                        for (k, (_, names)) in PIECES.items()}
+        # blank (zero) but full-sized 3 x 30 Jacobian
+        self.Jblank = np.zeros((3, len(ALLJOINTS)))
         self.q = Q0.copy()
 
         # Anchor: the left foot is FIXED in the world
@@ -136,18 +138,36 @@ class SquatNode(Node):
         p_w2p = p_from_T(self.T_w2lf) - R_w2p @ p_p2lf
         return (p_w2p, R_w2p, p_p2lf, Jv_p2lf, Jw_p2lf)
 
+    def expand(self, k, Jbar):
+        # place chain k's abbreviated 3 x Nchain Jacobian into the full
+        # 3 x 30 Jacobian, zeros for joints not in the chain
+        J = self.Jblank.copy()
+        J[:, self.cols[k]] = Jbar
+        return J
+
     def chain(self, k, q):
         # find the position of the tip of chain k (referred to as e) in world frame
-        (p_w2p, R_w2p, p_p2lf, Jv_p2lf, Jw_p2lf) = self.pelvis(q)
+        # individual chains, both from the pelvis
+        (p_p2lf, R_p2lf, Jv_p2lf, Jw_p2lf) = self.fkin('lleg', q)
         (p_p2e, R_p2e, Jv_p2e, Jw_p2e) = self.fkin(k, q)
 
-        # make the 6 x 30 Jacobian for the chain in world frame
-        J = np.zeros((6, len(q)))
-        J[:3, self.cols['lleg']] = R_w2p @ (-Jv_p2lf - np.cross(Jw_p2lf.T, p_p2e - p_p2lf).T)
-        J[3:, self.cols['lleg']] = -R_w2p @ Jw_p2lf
-        J[:3, self.cols[k]] = R_w2p @ Jv_p2e
-        J[3:, self.cols[k]] = R_w2p @ Jw_p2e
-        return (p_w2p + R_w2p @ p_p2e, R_w2p @ R_p2e, J)
+        # Step 1: expand the Jacobians to full size (3 x 30)
+        Jv_p2lf = self.expand('lleg', Jv_p2lf)
+        Jw_p2lf = self.expand('lleg', Jw_p2lf)
+        Jv_p2e  = self.expand(k, Jv_p2e)
+        Jw_p2e  = self.expand(k, Jw_p2e)
+
+        # Step 2: combine pelvis->lfoot and pelvis->e into lfoot->e
+        p_lf2e  = R_p2lf.T @ (p_p2e - p_p2lf)
+        R_lf2e  = R_p2lf.T @ R_p2e
+        Jv_lf2e = R_p2lf.T @ (Jv_p2e - Jv_p2lf + crossmat(p_p2e - p_p2lf) @ Jw_p2lf)
+        Jw_lf2e = R_p2lf.T @ (Jw_p2e - Jw_p2lf)
+
+        # the left foot is fixed in world, so world->e = world->lfoot * lfoot->e
+        R_w2lf = R_from_T(self.T_w2lf)
+        p_w2lf = p_from_T(self.T_w2lf)
+        J = np.vstack((R_w2lf @ Jv_lf2e, R_w2lf @ Jw_lf2e))
+        return (p_w2lf + R_w2lf @ p_lf2e, R_w2lf @ R_lf2e, J)
 
     def hand_offset(self, t):
         seg = self.hold + self.move

@@ -86,10 +86,6 @@ class SquatNode(Node):
         self.move_time = 1.0  # seconds per move between waypoints
         self.lam = 10.0       # task gain
         self.gamma = 0.1      # damping constant
-        # posture (lowest priority) gains pulling joints toward Q0, stiffer
-        # on the back so one hand's move doesn't twist the torso
-        self.lams = np.full(len(ALLJOINTS), 2.0)
-        self.lams[[ALLJOINTS.index(n) for n in BACK]] = 40.0
 
         # make four chains from pelvis to each foot and hand
         self.chains = {k: KinematicChain(self, 'pelvis', tip, names)
@@ -233,7 +229,7 @@ class SquatNode(Node):
         self.now = self.now + rclpy.time.Duration(seconds=self.dt)
         q = self.q
 
-        # Tasks: right foot holds still, hands follow their paths. 
+        # Tasks: right foot holds still (left is the fixed root), hands follow their paths.
         (pfoot, Rfoot) = self.T0['rleg']
         (_, left_v, _, left_w)   = self.hand_path('larm', self.t)
         (_, right_v, _, right_w) = self.hand_path('rarm', self.t)
@@ -246,12 +242,10 @@ class SquatNode(Node):
         (J2, x2) = (np.vstack((Jl, Jr)), np.r_[xl, xr])
 
         # Solve by priority:
-        # primary: right foot stays planted
-        # secondary: hands, using only motion that doesn't move the foot
-        # posture: pull toward Q0 with whatever freedom is left over
+        # primary: feet stay planted. (right foot is the only one that moves, left is the root)
+        # secondary: hands, using only motion that doesn't move the feet
         qdot  = dinv(J1, self.gamma) @ x1
         qdot += dinv(J2 @ nullspace(J1), self.gamma) @ (x2 - J2 @ qdot)
-        qdot += nullspace(np.vstack((J1, J2))) @ (self.lams * (Q0 - q))
         self.q = q + self.dt * qdot
 
         header = Header(stamp=self.now.to_msg(), frame_id='world')
